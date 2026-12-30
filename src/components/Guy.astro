@@ -5,6 +5,11 @@
       <clipPath id="itpon-head-clip">
         <circle cx="821" cy="1085" r="66.1"/>
       </clipPath>
+      <!-- The hand's narrow separation line is only visible against the
+           black face of the closed laptop, never against the body. -->
+      <clipPath id="itpon-closed-lid-clip">
+        <polygon points="619,846 711,864 839,795 747,777"/>
+      </clipPath>
     </defs>
     <path d="M 552 857 Q 570 886 570 930 L 570 1023 Q 570 1034 582 1034 L 614 1034" fill="none" stroke="#080808" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
     <path d="M 402 895 Q 402 970 400 1058 Q 400 1070 412 1070 L 446 1070" fill="none" stroke="#080808" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
@@ -37,6 +42,10 @@
       <polygon points="665.96,816.15 677.00,818.31 694.92,808.65 683.88,806.49" fill="#080808"/>
     </g>
     <g class="guy__typing-hand">
+      <g class="guy__protective-outline" clip-path="url(#itpon-closed-lid-clip)" opacity="0">
+        <path class="guy__arm-outline" fill="none" stroke="#ffffff" stroke-width="39" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle class="guy__hand-outline" r="21.5" fill="#ffffff"/>
+      </g>
       <path class="guy__arm-path" d="M 625 774 C 625 793 642 807 660 815 C 671 820 680 823 689 824" fill="none" stroke="#080808" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
       <circle class="guy__hand" cx="689" cy="824" r="17" fill="#080808"/>
     </g>
@@ -60,6 +69,9 @@
     const lid = guy.querySelector<SVGGElement>('.guy__lid');
     const armPath = guy.querySelector<SVGPathElement>('.guy__arm-path');
     const typingFinger = guy.querySelector<SVGCircleElement>('.guy__hand');
+    const protectiveOutline = guy.querySelector<SVGGElement>('.guy__protective-outline');
+    const armOutline = guy.querySelector<SVGPathElement>('.guy__arm-outline');
+    const handOutline = guy.querySelector<SVGCircleElement>('.guy__hand-outline');
     const svg = guy.querySelector<SVGSVGElement>('.guy__character');
     const mode = guy.dataset.lidMode;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -108,10 +120,11 @@
     const mix = (a: number, b: number, x: number) => a + (b - a) * x;
 
     const typingPose = [625, 793, 642, 807, 660, 815, 671, 820, 680, 823, 689, 824];
-    // With the computer closed the hand relaxes clear of the laptop.
-    // It must reach out again before it can raise the lid.
-    const restingPose = [632, 788, 639, 800, 643, 807, 646, 812, 646, 817, 645, 821];
+    // With the laptop closed, ITpon plants the same hand on top as
+    // a small protective gesture: his other palm still supports the base.
+    const restingPose = [641, 781, 665, 790, 688, 795, 709, 799, 721, 807, 731, 816];
     let armPose = typingPose.slice();
+    let protectiveAmount = 0;
 
     const lidVector = (progress: number) => {
       const theta = (1 - progress) * Math.PI / 2;
@@ -156,12 +169,18 @@
       ];
     };
 
-    const drawArm = (pose: number[]) => {
+    const drawArm = (pose: number[], protection = 0) => {
       armPose = pose;
+      protectiveAmount = protection;
       const q = pose.map(n => n.toFixed(2));
-      armPath?.setAttribute('d', `M 625 774 C ${q.slice(0, 6).join(' ')} C ${q.slice(6).join(' ')}`);
+      const path = `M 625 774 C ${q.slice(0, 6).join(' ')} C ${q.slice(6).join(' ')}`;
+      armPath?.setAttribute('d', path);
       typingFinger?.setAttribute('cx', q[10]);
       typingFinger?.setAttribute('cy', q[11]);
+      armOutline?.setAttribute('d', path);
+      handOutline?.setAttribute('cx', q[10]);
+      handOutline?.setAttribute('cy', q[11]);
+      protectiveOutline?.setAttribute('opacity', protection.toFixed(3));
     };
 
     const blendPose = (from: number[], to: number[], t: number) =>
@@ -188,12 +207,14 @@
       const start = lidProgress;
       const target = closed ? 1 : 0;
       const fromArm = armPose.slice();
+      const fromProtection = protectiveAmount;
+      const finalProtection = closed ? 1 : 0;
       const finalArm = closed ? restingPose : typingPose;
       guy.dataset.lidState = closed ? 'closing' : 'opening';
       const complete = () => {
         drawLid(target);
-        drawArm(finalArm);
-        gripLayer(false);
+        drawArm(finalArm, finalProtection);
+        gripLayer(closed);
         guy.dataset.lidState = closed ? 'closed' : 'open';
         guy.dataset.lidPhase = 'idle';
       };
@@ -218,11 +239,11 @@
           // The user reversed the action before the lid started to move.
           const t = Math.min(1, elapsed / settleMs);
           guy.dataset.lidPhase = 'return';
-          drawArm(blendPose(fromArm, finalArm, t));
+          drawArm(blendPose(fromArm, finalArm, t), mix(fromProtection, finalProtection, smoothstep(t)));
           if (t === 1) { complete(); return; }
         } else if (elapsed < reachMs) {
           guy.dataset.lidPhase = 'reach';
-          drawArm(blendPose(fromArm, initialGrip, elapsed / reachMs));
+          drawArm(blendPose(fromArm, initialGrip, elapsed / reachMs), fromProtection * (1 - smoothstep(elapsed / reachMs)));
         } else if (elapsed < reachMs + contactMs) {
           guy.dataset.lidPhase = 'grip';
           drawArm(initialGrip);
@@ -240,7 +261,7 @@
           guy.dataset.lidPhase = 'return';
           const t = Math.min(1, (elapsed - reachMs - 2 * contactMs - travelMs) / settleMs);
           drawLid(target);
-          drawArm(blendPose(finalGrip, finalArm, t));
+          drawArm(blendPose(finalGrip, finalArm, t), finalProtection * smoothstep(t));
           if (t === 1) { complete(); return; }
         }
         lidFrame = requestAnimationFrame(tick);
