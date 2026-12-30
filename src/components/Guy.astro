@@ -110,7 +110,7 @@
     const typingPose = [625, 793, 642, 807, 660, 815, 671, 820, 680, 823, 689, 824];
     // With the computer closed the hand relaxes clear of the laptop.
     // It must reach out again before it can raise the lid.
-    const restingPose = [634, 788, 642, 801, 651, 805, 656, 807, 663, 804, 666, 799];
+    const restingPose = [632, 788, 639, 800, 643, 807, 646, 812, 646, 817, 645, 821];
     let armPose = typingPose.slice();
 
     const lidVector = (progress: number) => {
@@ -136,10 +136,11 @@
     const gripPose = (progress: number) => {
       const [ux, uy] = lidVector(progress);
       // The same fingertip grips the free edge throughout the motion.
+      // Grip near the center of the free edge rather than its corner.
       // Its center is one small offset outside that edge, so the visible
       // hand overlaps the edge without being swallowed by the black lid.
-      const edgeX = 675 + 36 + ux + 128 * 0.16;
-      const edgeY = 864 + uy - 69 * 0.16;
+      const edgeX = 675 + 36 + ux + 128 * 0.52;
+      const edgeY = 864 + uy - 69 * 0.52;
       const edgeLength = Math.hypot(128, -69);
       const gx = edgeX - 69 / edgeLength * 10;
       const gy = edgeY - 128 / edgeLength * 10;
